@@ -1,6 +1,6 @@
 import { Home } from './ha.js'
 import { ICONS } from './icons.js'
-import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize } from './model.js'
+import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize, wentOff } from './model.js'
 
 const $ = (id) => document.getElementById(id)
 const el = (tag, props = {}, ...children) => {
@@ -19,7 +19,8 @@ function icon(name) {
 }
 
 const states = new Map()
-let rooms = [], favorites = [], view = 'home', tiles = [], detailId = null, custom = false
+let rooms = [], favorites = [], popups = [], // popups: [{ when, camera, title }]
+   view = 'home', tiles = [], detailId = null, custom = false
 
 const names = new Map(), as = new Map() // from a custom layout: { id, name?, as? }
 const look = (id) => {
@@ -47,8 +48,12 @@ const home = new Home({
       rooms = roomsFromAreas({ areas, devices, entities, states })
     }
     let first = true
-    await home.send({ type: 'subscribe_entities', entity_ids: allIds() }, (event) => {
-      if (first) { first = false; states.clear(); applyEvent(states, event); render() } else refresh(applyEvent(states, event))
+    await home.send({ type: 'subscribe_entities', entity_ids: [...new Set([...allIds(), ...popups.flatMap((p) => [p.when, p.camera])])] }, (event) => {
+      const before = popups.map((p) => states.get(p.when))
+      if (first) { first = false; states.clear(); applyEvent(states, event); render() } else {
+        refresh(applyEvent(states, event))
+        popups.forEach((p, i) => { if (wentOff(p.when, before[i], states.get(p.when))) popUp(p) })
+      }
       updateSummary()
     })
   },
@@ -66,6 +71,19 @@ function activate(id) {
   const { action } = look(id)
   if (!action || action.confirm) return openDetail(id) // risky ones are confirmed there
   send(id, action.service, action.data)
+}
+
+const streamUrl = (id) => {
+  const s = states.get(id)
+  if (!s?.attributes.entity_picture || s.state === 'unavailable') return null
+  return `${home.url}/api/camera_proxy_stream/${id}${new URL(home.url + s.attributes.entity_picture).search}`
+}
+function popUp(p, test = false) {
+  const s = states.get(p.camera)
+  window.api.popup({
+    camera: p.camera, title: test ? `Test: ${p.title}` : p.title, stream: streamUrl(p.camera),
+    still: s?.attributes.entity_picture ? home.url + s.attributes.entity_picture : null, sound: domain(p.when) === 'event',
+  })
 }
 
 // ---- tiles ----
@@ -217,11 +235,10 @@ function drawDetail(fresh = false) {
   pin.setAttribute('aria-pressed', pinned)
   const close = button('close', { className: 'round', title: 'Close', onclick: () => box.close() }, icon('close'))
   const parts = [el('header', {}, el('div', {}, el('h2', { id: 'detail-name', textContent: nameOf(id) }), el('p', { textContent: v.kind === 'camera' && s?.state !== 'unavailable' ? 'Live' : v.text })), pin, close)]
-  if (domain(id) === 'camera' && s && s.state !== 'unavailable') {
-    const q = new URL(home.url + s.attributes.entity_picture)
+  if (domain(id) === 'camera' && streamUrl(id)) {
     // The last still shows until the stream's first picture arrives, which can take seconds.
     const last = picture(id).cloneNode()
-    parts.push(el('div', { className: 'live' }, last, el('img', { alt: `Live view of ${nameOf(id)}`, src: `${home.url}/api/camera_proxy_stream/${id}${q.search}` })))
+    parts.push(el('div', { className: 'live' }, last, el('img', { alt: `Live view of ${nameOf(id)}`, src: streamUrl(id) })))
   }
   for (const c of controls(id, s)) parts.push(control(id, c, button))
   if (v.action) {
@@ -283,8 +300,11 @@ $('signin').onsubmit = async (e) => {
   home.connect()
 }
 window.api.onToggle((id) => { const { action } = look(id); if (action && !action.confirm) send(id, action.service, action.data) })
+window.api.onOpenCamera((id) => { if ($('detail').open) $('detail').close(); openDetail(id) })
+window.api.onTestPopup(() => popups.length && popUp(popups[0], true))
 const config = await window.api.config()
 favorites = config.favorites
+popups = config.popups
 if (config.rooms?.length) {
   custom = true
   rooms = config.rooms

@@ -7,5 +7,9 @@ contextBridge.exposeInMainWorld('api', {
   signOut: invoke('signOut'),
   saveFavorites: invoke('saveFavorites'),
   tray: (items) => ipcRenderer.send('tray', items),
+  popup: (p) => ipcRenderer.send('popup', p),
+  openCamera: () => ipcRenderer.send('openCamera'),
+  onOpenCamera: (fn) => ipcRenderer.on('openCamera', (_event, id) => fn(id)),
+  onTestPopup: (fn) => ipcRenderer.on('testPopup', () => fn()),
   onToggle: (fn) => ipcRenderer.on('toggle', (_event, id) => fn(id)),
 })

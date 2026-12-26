@@ -14,6 +14,7 @@ try { electron = require('playwright-core')._electron } catch { /* skipped below
 test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwright-core is not installed', timeout: 60000 }, async (t) => {
   const ha = await fakeHA()
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'roomtiles-'))
+  fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ popups: [{ when: 'event.bell', camera: 'camera.yard', title: 'Someone is at the door' }] }))
   const app = await electron.launch({ executablePath: require('electron'), args: [path.join(import.meta.dirname, '..'), '--no-sandbox'], env: { ...process.env, ROOMTILES_DATA: data, ROOMTILES_TOKEN: '' } })
   t.after(async () => { await app.close().catch(() => {}); ha.close(); fs.rmSync(data, { recursive: true, force: true }) })
   const page = await app.firstWindow()
@@ -51,6 +52,23 @@ test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwrig
   // The tray's toggle reaches Home Assistant even while the window is hidden.
   await app.evaluate(({ BrowserWindow }) => { const [w] = BrowserWindow.getAllWindows(); w.hide(); w.webContents.send('toggle', 'light.lamp') })
   await called('light.turn_off light.lamp {}')
+
+  // The doorbell shows its camera in the corner without taking the keyboard, even with the main window hidden.
+  const ring = app.waitForEvent('window')
+  ha.set('event.bell', new Date().toISOString())
+  const pop = await ring
+  await pop.locator('h1', { hasText: 'Someone is at the door' }).waitFor()
+  await pop.waitForFunction(() => document.querySelector('.live img:last-child').naturalWidth > 0)
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ top: w.isAlwaysOnTop(), visible: w.isVisible(), focused: w.isFocused() })))
+  for (let i = 0; i < 40 && !(await windows()).some((w) => w.top && w.visible); i++) await new Promise((r) => setTimeout(r, 50))
+  assert.deepEqual((await windows()).find((w) => w.top), { top: true, visible: true, focused: false })
+  ha.set('event.bell', new Date(Date.now() + 5).toISOString())
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal((await windows()).length, 2, 'a second ring must reuse the pop-up')
+  await pop.click('.open')
+  await page.locator('#detail', { hasText: 'Yard' }).waitFor()
+  assert.equal((await windows()).length, 1)
+  await page.click('[data-key=close]')
 
   ha.drop()
   await page.locator('#offline:not([hidden])').waitFor()

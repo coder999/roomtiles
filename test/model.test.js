@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyEvent, controls, describe, roomsFromAreas, summarize } from '../ui/model.js'
+import { applyEvent, controls, describe, roomsFromAreas, summarize, wentOff } from '../ui/model.js'
 
 const view = (id, state, attributes = {}) => describe(id, { state, attributes })
 
@@ -38,6 +38,17 @@ test('entity events: add, change, attribute removal, remove', () => {
   assert.deepEqual(m.get('light.x'), { state: 'off', attributes: { name: 'n' } })
   applyEvent(m, { r: ['light.x'] })
   assert.equal(m.size, 0)
+})
+test('a pop-up fires on a press, not on a restart', () => {
+  const now = Date.parse('2026-01-01T12:00:00Z'), s = (state) => ({ state })
+  const old = s('2026-01-01T09:00:00Z'), fresh = s('2026-01-01T11:59:59Z')
+  assert.equal(wentOff('event.b', old, fresh, now), true)
+  assert.equal(wentOff('event.b', s('unknown'), fresh, now), true)
+  assert.equal(wentOff('event.b', s('unavailable'), old, now), false)
+  assert.equal(wentOff('event.b', old, s('unavailable'), now), false)
+  assert.equal(wentOff('event.b', undefined, fresh, now), false)
+  assert.equal(wentOff('binary_sensor.b', s('off'), s('on'), now), true)
+  assert.equal(wentOff('binary_sensor.b', s('unavailable'), s('on'), now), false)
 })
 test('area rooms use the device area and skip hidden, diagnostic and unsupported entities', () => {
   const s = { state: 'on', attributes: {} }

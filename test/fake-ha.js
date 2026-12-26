@@ -9,6 +9,7 @@ export async function fakeHA() {
     'lock.front': { s: 'locked', a: { friendly_name: 'Front Door' }, area: 'porch' },
     'climate.main': { s: 'heat', a: { friendly_name: 'Thermostat', current_temperature: 69, temperature: 68, hvac_modes: ['off', 'heat'], min_temp: 45, max_temp: 90 }, area: 'living' },
     'binary_sensor.leak': { s: 'off', a: { friendly_name: 'Sink', device_class: 'moisture' }, area: 'living' },
+    'event.bell': { s: '2020-01-01T00:00:00+00:00', a: { friendly_name: 'Bell', device_class: 'doorbell' }, area: 'porch' },
     'camera.yard': { s: 'idle', a: { friendly_name: 'Yard', entity_picture: '/api/camera_proxy/camera.yard?token=cam' }, area: 'porch' },
   }
   const calls = [], sockets = new Set()

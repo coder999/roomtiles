@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, session, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,7 +9,7 @@ if (!app.requestSingleInstanceLock()) app.exit()
 
 let win, tray, quitting = false
 
-// ---- config: { url, auth (encrypted refresh token), rooms?, favorites? } ----
+// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff? } ----
 const file = () => path.join(app.getPath('userData'), 'config.json')
 let config = {}
 let refreshToken = null
@@ -106,7 +106,7 @@ ipcMain.handle('session', async () => {
   }
 })
 
-ipcMain.handle('config', () => ({ rooms: config.rooms, favorites: config.favorites ?? [] }))
+ipcMain.handle('config', () => ({ rooms: config.rooms, favorites: config.favorites ?? [], popups: config.popups ?? [] }))
 ipcMain.handle('saveFavorites', (_event, ids) => {
   config.favorites = ids.filter((id) => typeof id === 'string')
   saveConfig()
@@ -115,7 +115,10 @@ ipcMain.handle('saveFavorites', (_event, ids) => {
 // ---- tray ----
 const show = () => { win.show(); win.focus() }
 
-function trayMenu({ summary = 'Not connected', items = [] } = {}) {
+let trayData
+function trayMenu(data = {}) {
+  trayData = data
+  const { summary = 'Not connected', items = [] } = data
   tray.setToolTip(`Roomtiles\n${summary}`.slice(0, 127)) // Windows' limit
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Roomtiles', click: show },
@@ -130,10 +133,52 @@ function trayMenu({ summary = 'Not connected', items = [] } = {}) {
       label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, args: ['--hidden'] }),
     },
+    ...(config.popups?.length ? [
+      { label: 'Camera pop-ups', type: 'checkbox', checked: !config.popupsOff, click: (m) => { config.popupsOff = !m.checked; saveConfig(); trayMenu(trayData) } },
+      { label: 'Test the pop-up', click: () => win.webContents.send('testPopup') },
+    ] : []),
     { label: 'Quit', click: () => app.quit() },
   ]))
 }
 ipcMain.on('tray', (_event, data) => trayMenu(data))
+
+// ---- camera pop-up: a small window in the corner that never takes the keyboard ----
+let popup, popupTimer
+function closeLater(ms) {
+  clearTimeout(popupTimer)
+  popupTimer = setTimeout(() => {
+    if (!popup) return
+    const { x, y } = screen.getCursorScreenPoint(), b = popup.getBounds()
+    x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height ? closeLater(5000) : popup.close() // not while in use
+  }, ms)
+}
+ipcMain.on('popup', (_event, p) => {
+  const test = p.title.startsWith('Test: ')
+  if (config.popupsOff && !test) return
+  if (p.sound) shell.beep()
+  if (popup?.camera === p.camera) return closeLater(45000) // already showing it
+  popup?.close()
+  const area = screen.getPrimaryDisplay().workArea, width = 440, height = 300
+  const w = popup = new BrowserWindow({
+    width, height, x: area.x + area.width - width - 16, y: area.y + area.height - height - 16,
+    frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true, show: false, title: p.title, backgroundColor: '#0c1424',
+    webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true },
+  })
+  w.camera = p.camera
+  w.setAlwaysOnTop(true, 'screen-saver')
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.webContents.on('will-navigate', (event) => event.preventDefault())
+  w.once('ready-to-show', () => w.showInactive())
+  w.on('closed', () => { if (popup === w) { popup = null; clearTimeout(popupTimer) } })
+  w.loadFile(path.join(here, 'ui/popup.html'), { hash: encodeURIComponent(JSON.stringify(p)) })
+  closeLater(45000)
+})
+ipcMain.on('openCamera', () => {
+  if (!popup) return
+  show()
+  win.webContents.send('openCamera', popup.camera)
+  popup.close()
+})
 
 app.on('second-instance', () => win && show())
 app.on('before-quit', () => { quitting = true })

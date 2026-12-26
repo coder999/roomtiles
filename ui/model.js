@@ -147,6 +147,13 @@ export function applyEvent(states, ev) {
   return changed
 }
 
+/** Did a pop-up's trigger just go off? Not when it only came back after being unavailable. */
+export function wentOff(id, before, after, now = Date.now()) {
+  if (!before || !after || before.state === after.state) return false
+  if (domain(id) === 'event') return Math.abs(now - Date.parse(after.state)) < 30000 // its state is the time it last fired
+  return before.state === 'off' && after.state === 'on'
+}
+
 /** Rooms from Home Assistant's own areas, for anyone without a custom layout. */
 export function roomsFromAreas({ areas, devices, entities, states }) {
   const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]))
