@@ -1,5 +1,6 @@
 import { Home } from './ha.js'
 import { ICONS } from './icons.js'
+import { liveView } from './live.js'
 import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize, wentOff } from './model.js'
 
 const $ = (id) => document.getElementById(id)
@@ -214,6 +215,7 @@ function updateSummary() {
 }
 
 // ---- detail ----
+let live = null // the running camera view, kept while the dialog is redrawn
 function openDetail(id) {
   detailId = id
   drawDetail(true)
@@ -236,9 +238,8 @@ function drawDetail(fresh = false) {
   const close = button('close', { className: 'round', title: 'Close', onclick: () => box.close() }, icon('close'))
   const parts = [el('header', {}, el('div', {}, el('h2', { id: 'detail-name', textContent: nameOf(id) }), el('p', { textContent: v.kind === 'camera' && s?.state !== 'unavailable' ? 'Live' : v.text })), pin, close)]
   if (domain(id) === 'camera' && streamUrl(id)) {
-    // The last still shows until the stream's first picture arrives, which can take seconds.
-    const last = picture(id).cloneNode()
-    parts.push(el('div', { className: 'live' }, last, el('img', { alt: `Live view of ${nameOf(id)}`, src: streamUrl(id) })))
+    if (live?.id !== id) live = liveView(home, id, { still: pictures.get(id)?.src || null, mjpeg: streamUrl(id), label: `Live view of ${nameOf(id)}` })
+    parts.push(live.box)
   }
   for (const c of controls(id, s)) parts.push(control(id, c, button))
   if (v.action) {
@@ -257,6 +258,7 @@ function drawDetail(fresh = false) {
   }
   box.dataset.kind = v.kind
   box.replaceChildren(...parts)
+  live?.box.querySelector('video')?.play().catch(() => {}) // moving a video pauses it
   if (focus) box.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus()
 }
 function control(id, c, button) {
@@ -286,7 +288,7 @@ function control(id, c, button) {
   }
   return row
 }
-$('detail').addEventListener('close', () => { detailId = null; $('detail').replaceChildren() }) // also stops a live stream
+$('detail').addEventListener('close', () => { detailId = null; live?.stop(); live = null; $('detail').replaceChildren() })
 $('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close() })
 
 // ---- start ----

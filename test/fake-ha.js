@@ -51,6 +51,7 @@ export async function fakeHA() {
         ok(null)
         return push({ a: Object.fromEntries(m.entity_ids.filter((id) => states[id]).map((id) => [id, { s: states[id].s, a: states[id].a }])) })
       }
+      if (m.type === 'camera/capabilities') return ok({ frontend_stream_types: [] })
       if (m.type === 'call_service') {
         calls.push(`${m.domain}.${m.service} ${m.target.entity_id} ${JSON.stringify(m.service_data)}`)
         ok({})

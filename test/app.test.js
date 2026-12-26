@@ -58,7 +58,7 @@ test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwrig
   ha.set('event.bell', new Date().toISOString())
   const pop = await ring
   await pop.locator('h1', { hasText: 'Someone is at the door' }).waitFor()
-  await pop.waitForFunction(() => document.querySelector('.live img:last-child').naturalWidth > 0)
+  await pop.waitForFunction(() => document.querySelector('.live img[alt="Live view"]')?.naturalWidth > 0)
   const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ top: w.isAlwaysOnTop(), visible: w.isVisible(), focused: w.isFocused() })))
   for (let i = 0; i < 40 && !(await windows()).some((w) => w.top && w.visible); i++) await new Promise((r) => setTimeout(r, 50))
   assert.deepEqual((await windows()).find((w) => w.top), { top: true, visible: true, focused: false })

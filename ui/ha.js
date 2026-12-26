@@ -53,6 +53,11 @@ export class Home {
       this.#ws.send(JSON.stringify({ id, ...message }))
     })
   }
+  /** For messages that keep sending events: { done, stop() }. */
+  subscribe(message, event) {
+    const done = this.send(message, event), id = this.#id, ws = this.#ws
+    return { done, stop: () => { if (ws && ws === this.#ws && this.#waiting.delete(id)) this.send({ type: 'unsubscribe_events', subscription: id }).catch(() => {}) } }
+  }
   call(service, entity_id, service_data = {}) {
     const [domain, name] = service.split('.')
     return this.send({ type: 'call_service', domain, service: name, service_data, target: { entity_id } })

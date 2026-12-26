@@ -162,7 +162,7 @@ ipcMain.on('popup', (_event, p) => {
   const w = popup = new BrowserWindow({
     width, height, x: area.x + area.width - width - 16, y: area.y + area.height - height - 16,
     frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true, show: false, title: p.title, backgroundColor: '#0c1424',
-    webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true },
+    webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
   })
   w.camera = p.camera
   w.setAlwaysOnTop(true, 'screen-saver')
