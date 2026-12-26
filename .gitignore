@@ -1,0 +1,5 @@
+# Never commit a real home's layout, entity list or login.
+/private/
+node_modules/
+dist/
+test-results/

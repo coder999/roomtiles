@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws: wss:; img-src http: https:">
+<title>Roomtiles</title>
+<link rel="stylesheet" href="style.css">
+<nav id="nav" aria-label="Rooms"></nav>
+<main id="main" tabindex="-1"></main>
+<p id="offline" role="status" hidden>Reconnecting to Home Assistant…</p>
+<p id="toast" role="alert" hidden></p>
+<dialog id="detail" aria-labelledby="detail-name"></dialog>
+<form id="signin" hidden>
+  <h1>Roomtiles</h1>
+  <label for="address">Home Assistant address</label>
+  <input id="address" required placeholder="http://homeassistant.local:8123" spellcheck="false" autocomplete="off">
+  <button>Sign in</button>
+  <p id="signin-error" role="alert"></p>
+</form>
+<script type="module" src="app.js"></script>
+</html>
