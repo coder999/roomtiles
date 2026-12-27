@@ -3,6 +3,7 @@ import updater from 'electron-updater'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { unlock } from './login.js'
 
 const here = import.meta.dirname
 if (process.env.ROOMTILES_DATA) app.setPath('userData', process.env.ROOMTILES_DATA)
@@ -15,14 +16,14 @@ let win, tray, quitting = false
 const file = () => path.join(app.getPath('userData'), 'config.json')
 let config = {}
 let refreshToken = null
+let locked = false // Windows could not decrypt the saved login; it stays in the file
 
 function loadConfig() {
   let text
   try { text = fs.readFileSync(file(), 'utf8') } catch (e) { if (e.code === 'ENOENT') return; throw e }
   config = JSON.parse(text)
-  if (config.auth) {
-    try { refreshToken = safeStorage.decryptString(Buffer.from(config.auth, 'base64')) } catch { delete config.auth }
-  }
+  ;({ token: refreshToken, locked } = unlock(safeStorage, config.auth))
+  if (!refreshToken && !locked) delete config.auth
 }
 
 function saveConfig() {
@@ -81,6 +82,7 @@ ipcMain.handle('signIn', async (_event, address) => {
     const t = await tokenRequest(url.origin, { grant_type: 'authorization_code', code })
     refreshToken = t.refresh_token
     config.url = url.origin
+    locked = false
     if (safeStorage.isEncryptionAvailable()) config.auth = safeStorage.encryptString(refreshToken).toString('base64')
     saveConfig()
     return {}
@@ -99,7 +101,7 @@ ipcMain.handle('signOut', async () => {
 // A new access token for each connection. { signedOut } means: show the sign-in form. { error } means: try again later.
 ipcMain.handle('session', async () => {
   if (process.env.ROOMTILES_TOKEN) return { url: process.env.ROOMTILES_URL, token: process.env.ROOMTILES_TOKEN }
-  if (!config.url || !refreshToken) return { signedOut: true, url: config.url }
+  if (!config.url || !refreshToken) return { signedOut: true, url: config.url, locked }
   try {
     const t = await tokenRequest(config.url, { grant_type: 'refresh_token', refresh_token: refreshToken })
     return { url: config.url, token: t.access_token }

@@ -33,7 +33,8 @@ const allIds = () => [...new Set(rooms.flatMap((r) => r.items.map((i) => i.id)))
 
 const home = new Home({
   status(up) { $('offline').hidden = up; document.body.classList.toggle('stale', !up); if (!up) window.api.tray({ summary: 'Reconnecting…' }) },
-  signedOut(url) {
+  signedOut(url, locked) {
+    $('signin-error').textContent = locked ? 'Windows cannot unlock your saved login right now. Restart Windows and try again, or sign in here for now.' : ''
     if (url) $('address').value = url
     document.body.classList.add('signed-out')
     $('signin').hidden = false

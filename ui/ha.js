@@ -9,7 +9,7 @@ export class Home {
     this.#stopped = false
     const s = await window.api.session()
     if (this.#stopped) return
-    if (s.signedOut) return this.on.signedOut(s.url)
+    if (s.signedOut) return this.on.signedOut(s.url, s.locked)
     if (s.error) return this.#again()
     this.url = s.url
     const ws = this.#ws = new WebSocket(s.url.replace(/^http/, 'ws') + '/api/websocket')
