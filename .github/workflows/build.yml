@@ -33,8 +33,11 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm run dist
+      - name: The files the updater needs are there and name this installer
+        run: test -s Roomtiles-Setup-*.exe.blockmap && grep -q "Roomtiles-Setup-${GITHUB_REF_NAME#v}.exe" latest.yml
+        working-directory: dist
       - run: sha256sum Roomtiles-Setup-*.exe > SHA256SUMS.txt
         working-directory: dist
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/Roomtiles-Setup-*.exe dist/SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/Roomtiles-Setup-*.exe dist/Roomtiles-Setup-*.exe.blockmap dist/latest.yml dist/SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ github.token }}

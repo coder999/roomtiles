@@ -20,9 +20,9 @@ This is an early release. It has been used with one real Home Assistant, so plea
 2. The installer is not code-signed, so Windows may show "Windows protected your PC". If you trust this download, choose **More info**, then **Run anyway**. Or build it yourself, as described below.
 3. Enter the address of your Home Assistant, such as `http://homeassistant.local:8123`, and sign in on its own login page.
 
-Roomtiles does not update itself. To update, run a newer installer; your settings stay.
+Roomtiles updates itself from this repository's releases. It checks at startup and every 6 hours, downloads in the background, and tells you when an update is ready. Choose **Restart to update** in the tray menu, or let it install when you quit. To turn the automatic checks off, add `"updatesOff": true` to the settings file (see [Customize](#customize)). Versions before 0.4.0 need one last manual install.
 
-Roomtiles talks only to your Home Assistant, with one exception: live video uses the STUN servers that your Home Assistant lists, to find a network path. Your password goes only to Home Assistant's login page. Windows encrypts the saved login for your user account.
+Roomtiles talks to your Home Assistant, to GitHub for updates, and, for live video, to the STUN servers that your Home Assistant lists, to find a network path. Your password goes only to Home Assistant's login page. Windows encrypts the saved login for your user account.
 
 ## Use
 

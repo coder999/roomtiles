@@ -10,5 +10,5 @@ test('the README settings example works', () => {
   const fridge = rooms[0].items.find((i) => i.as)
   assert.equal(describe(fridge.id, { state: 'on', attributes: { device_class: fridge.as } }).text, 'No power')
   assert.ok(popups[0].when && popups[0].camera && popups[0].title)
-  for (const [, file] of readme.matchAll(/(?:\]\(|src=")((?!http)[^)"]+)/g)) assert.ok(fs.existsSync(new URL('../' + file, import.meta.url)), file)
+  for (const [, file] of readme.matchAll(/(?:\]\(|src=")((?!http|#)[^)"]+)/g)) assert.ok(fs.existsSync(new URL('../' + file, import.meta.url)), file)
 })

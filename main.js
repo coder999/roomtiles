@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray } from 'electron'
+import updater from 'electron-updater'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,10 +7,11 @@ import path from 'node:path'
 const here = import.meta.dirname
 if (process.env.ROOMTILES_DATA) app.setPath('userData', process.env.ROOMTILES_DATA)
 if (!app.requestSingleInstanceLock()) app.exit()
+app.setAppUserModelId('io.github.coder999.roomtiles') // Windows shows notifications only with the shortcut's id
 
 let win, tray, quitting = false
 
-// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff? } ----
+// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff?, updatesOff? } ----
 const file = () => path.join(app.getPath('userData'), 'config.json')
 let config = {}
 let refreshToken = null
@@ -121,6 +123,7 @@ function trayMenu(data = {}) {
   const { summary = 'Not connected', items = [] } = data
   tray.setToolTip(`Roomtiles\n${summary}`.slice(0, 127)) // Windows' limit
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...(update.ready ? [{ label: `Restart to update to ${update.ready}`, click: installUpdate }, { type: 'separator' }] : []),
     { label: 'Open Roomtiles', click: show },
     { label: summary, enabled: false },
     { type: 'separator' },
@@ -137,10 +140,32 @@ function trayMenu(data = {}) {
       { label: 'Camera pop-ups', type: 'checkbox', checked: !config.popupsOff, click: (m) => { config.popupsOff = !m.checked; saveConfig(); trayMenu(trayData) } },
       { label: 'Test the pop-up', click: () => win.webContents.send('testPopup') },
     ] : []),
+    { label: `Version ${app.getVersion()} · ${update.status}`, enabled: app.isPackaged && !update.busy && !update.ready, click: () => checkForUpdate() },
     { label: 'Quit', click: () => app.quit() },
   ]))
 }
 ipcMain.on('tray', (_event, data) => trayMenu(data))
+
+// ---- updates: downloaded from GitHub releases in the background, installed on a click or on quit ----
+const update = { status: 'Check for updates', busy: false, ready: null }
+const { autoUpdater } = updater
+autoUpdater.logger = null
+const setUpdate = (change) => { Object.assign(update, change); if (tray) trayMenu(trayData) }
+const installUpdate = () => autoUpdater.quitAndInstall(true, true) // silent, then start again
+autoUpdater.on('error', () => setUpdate({ busy: false, status: 'Update check failed, try again' }))
+autoUpdater.on('update-not-available', () => setUpdate({ busy: false, status: 'Up to date' }))
+autoUpdater.on('update-available', ({ version }) => setUpdate({ status: `Downloading ${version}…` }))
+autoUpdater.on('update-downloaded', ({ version }) => {
+  setUpdate({ busy: false, ready: version, status: `${version} is ready` })
+  const note = new Notification({ title: `Roomtiles ${version} is ready`, body: 'Click to restart now. Otherwise it installs when you quit.' })
+  note.on('click', installUpdate)
+  note.show()
+})
+function checkForUpdate() {
+  if (!app.isPackaged || update.busy || update.ready) return
+  setUpdate({ busy: true, status: 'Checking…' })
+  autoUpdater.checkForUpdates().then((r) => r?.downloadPromise).catch(() => {}) // reported by the error event
+}
 
 // ---- camera pop-up: a small window in the corner that never takes the keyboard ----
 let popup, popupTimer
@@ -201,4 +226,8 @@ app.whenReady().then(() => {
   tray.on('click', () => (win.isVisible() && win.isFocused() ? win.hide() : show()))
   trayMenu()
   win.loadFile(path.join(here, 'ui/index.html'))
+  if (!config.updatesOff) {
+    checkForUpdate()
+    setInterval(checkForUpdate, 6 * 60 * 60 * 1000)
+  }
 })
