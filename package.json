@@ -5,12 +5,14 @@
   "description": "A room-by-room Home Assistant desktop app for Windows, with a tray icon",
   "author": "Mark Tuttle",
   "license": "MIT",
+  "repository": "github:Coder999/roomtiles",
   "type": "module",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "icons": "node scripts/icons.js",
+    "screenshots": "node scripts/screenshots.js",
     "dist": "electron-builder --win --x64 --publish never"
   },
   "build": {
