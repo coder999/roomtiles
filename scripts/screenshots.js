@@ -1,4 +1,4 @@
-// Makes docs/*.png from an invented home. Needs a display. Run: npm run screenshots
+// Makes docs/*.png from an invented home. Needs a display of at least 2400x2000. Run: npm run screenshots
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
