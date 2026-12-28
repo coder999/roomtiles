@@ -6,7 +6,7 @@ const NAMES = {
   lock: 'Lock', unlock: 'LockOpenVariant', thermostat: 'Thermostat', sprinkler: 'SprinklerVariant', shield: 'ShieldHome', door: 'DoorClosed',
   doorOpen: 'DoorOpen', window: 'WindowClosedVariant', windowOpen: 'WindowOpenVariant', smoke: 'SmokeDetector', water: 'Water', leak: 'WaterAlert',
   gas: 'MeterGas', co2: 'MoleculeCo2', thermometer: 'Thermometer', humidity: 'WaterPercent', air: 'WeatherWindy', motion: 'MotionSensor',
-  gauge: 'Gauge', camera: 'Cctv', scene: 'Palette', home: 'HomeVariant', alert: 'AlertCircle', star: 'Star', starOutline: 'StarOutline', close: 'Close',
+  gauge: 'Gauge', camera: 'Cctv', scene: 'Palette', home: 'HomeVariant', alert: 'AlertCircle', star: 'Star', starOutline: 'StarOutline', close: 'Close', settings: 'Cog',
 }
 const lines = Object.entries(NAMES).map(([key, name]) => {
   if (!mdi['mdi' + name]) throw new Error('no icon ' + name)

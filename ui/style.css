@@ -15,7 +15,7 @@ nav button { display: flex; align-items: center; gap: 10px; text-align: left; pa
 nav button:hover { background: rgb(255 255 255 / .1); }
 nav button[aria-current] { background: rgb(255 255 255 / .2); font-weight: 600; }
 nav h2 { font-size: 12px; opacity: .75; margin: 16px 10px 4px; }
-nav .signout { margin-top: auto; opacity: .75; }
+nav .last { margin-top: auto; }
 main { overflow-y: auto; padding: 24px 28px 40px; outline: 0; }
 
 #chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -75,6 +75,20 @@ dialog h2 { margin: 0; font-size: 20px; } dialog p { margin: 2px 0 0; opacity: .
 .popup h1 { font-size: 16px; margin: 0; flex: 1; }
 .popup .round { background: rgb(10 18 34 / .7); } .popup .open { padding: 8px 14px; border-radius: 18px; background: #fff; color: #1c2433; font-weight: 600; }
 .popup #none { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; }
+
+.settings { max-width: 640px; }
+.card { background: rgb(10 18 34 / .5); border-radius: 16px; padding: 6px 16px; }
+.row { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 6px 0; }
+.row > span { flex: 1; min-width: 110px; } .row small { display: block; font-size: 12.5px; opacity: .85; }
+.card p { margin: 6px 0 12px; opacity: .85; }
+.card input[type=checkbox] { width: 20px; height: 20px; accent-color: #69db7c; flex: none; }
+.card select, .card input:not([type=checkbox]) { font: inherit; color: #fff; background: #1b2740; border: 1px solid rgb(255 255 255 / .45); border-radius: 8px; padding: 7px 9px; min-width: 0; max-width: 62%; }
+fieldset .row > select, fieldset .row > input { width: 62%; }
+.card fieldset { border: 1px solid rgb(255 255 255 / .22); border-radius: 12px; padding: 2px 14px 10px; margin: 8px 0; min-width: 0; }
+.card legend { padding: 0 6px; font-weight: 600; }
+.buttons { display: flex; gap: 8px; margin: 8px 0; }
+.card button { padding: 7px 14px; border-radius: 16px; background: rgb(255 255 255 / .16); }
+.card button:not(:disabled):hover { background: rgb(255 255 255 / .28); } .card button:disabled { opacity: .5; }
 
 #offline, #toast { position: fixed; bottom: 18px; left: calc(50% + 105px); transform: translateX(-50%); margin: 0; padding: 10px 18px; border-radius: 20px; background: #101a2c; box-shadow: 0 6px 24px rgb(0 0 0 / .4); z-index: 2; }
 #toast { background: #a61e1e; bottom: 64px; }

@@ -20,6 +20,7 @@ const states = {
   'light.garage': e('garage', 'off', 'Garage Lights'), 'fan.bed': e('bedroom', 'on', 'Ceiling Fan', { percentage: 33, supported_features: 1 }),
   'light.bed': e('bedroom', 'off', 'Bedside Lamps', dim), 'sensor.bed': e('bedroom', '68.4', 'Temperature', { device_class: 'temperature', unit_of_measurement: '°F' }),
   'valve.lawn': e('yard', 'closed', 'Lawn'), 'valve.beds': e('yard', 'closed', 'Flower Beds'),
+  'event.bell': e('entry', '2020-01-01T00:00:00+00:00', 'Front Doorbell', { device_class: 'doorbell' }),
   ...camera('camera.front', 'entry', 'Front Porch'), ...camera('camera.yard', 'yard', 'Back Yard'),
 }
 const areas = { living: 'Living Room', kitchen: 'Kitchen', bedroom: 'Bedroom', entry: 'Entry', garage: 'Garage', yard: 'Yard' }
@@ -47,6 +48,12 @@ const w = await pop
 await w.waitForTimeout(1200)
 await w.locator('h1').evaluate((h) => { h.textContent = h.textContent.replace('Test: ', '') })
 await w.screenshot({ path: 'docs/popup.png' })
+await w.close()
+await page.click('nav .last')
+await page.locator('fieldset').waitFor()
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 940))
+await page.waitForTimeout(400)
+await page.screenshot({ path: 'docs/settings.png' })
 await app.close()
 ha.close()
 fs.rmSync(data, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 {
   "name": "roomtiles",
   "productName": "Roomtiles",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "A room-by-room Home Assistant desktop app for Windows, with a tray icon",
   "author": "Mark Tuttle",
   "license": "MIT",

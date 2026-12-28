@@ -12,7 +12,7 @@ app.setAppUserModelId('io.github.coder999.roomtiles') // Windows shows notificat
 
 let win, tray, quitting = false
 
-// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff?, updatesOff? } ----
+// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff?, popupSeconds?, popupMuted?, updatesOff? } ----
 const file = () => path.join(app.getPath('userData'), 'config.json')
 let config = {}
 let refreshToken = null
@@ -96,6 +96,7 @@ ipcMain.handle('signOut', async () => {
   saveConfig()
   if (old) await fetch(new URL('/auth/revoke', config.url), { method: 'POST', body: new URLSearchParams({ token: old }) }).catch(() => {})
   await session.fromPartition('login').clearStorageData()
+  win.webContents.reload() // the page may not navigate by itself, not even to reload
 })
 
 // A new access token for each connection. { signedOut } means: show the sign-in form. { error } means: try again later.
@@ -116,6 +117,46 @@ ipcMain.handle('saveFavorites', (_event, ids) => {
   saveConfig()
 })
 
+ipcMain.handle('savePopups', (_event, list) => {
+  const id = (v) => typeof v === 'string' && /^\w+\.\w+$/.test(v)
+  config.popups = list.filter((p) => id(p?.when) && id(p.camera)).map(({ when, camera, title }) => ({ when, camera, title: String(title).slice(0, 80) }))
+  saveConfig()
+  trayMenu(trayData)
+})
+
+// ---- settings page ----
+const STARTUP = ['--hidden']
+const startsWithWindows = () => app.getLoginItemSettings({ args: STARTUP }).openAtLogin
+const popupSeconds = () => (config.popupSeconds >= 5 ? config.popupSeconds : 45)
+const settings = () => ({
+  url: process.env.ROOMTILES_URL ?? config.url, version: app.getVersion(),
+  startup: startsWithWindows(), autoUpdate: !config.updatesOff,
+  popupsOn: !config.popupsOff, popupSeconds: popupSeconds(), popupSound: !config.popupMuted,
+  update: { ...update, canCheck: app.isPackaged },
+})
+const SETTERS = {
+  startup: (v) => app.setLoginItemSettings({ openAtLogin: v, args: STARTUP }),
+  autoUpdate: (v) => { config.updatesOff = !v; if (v) checkForUpdate() },
+  popupsOn: (v) => { config.popupsOff = !v },
+  popupSeconds: (v) => { config.popupSeconds = v },
+  popupSound: (v) => { config.popupMuted = !v },
+}
+function set(key, value) {
+  if (!Object.hasOwn(SETTERS, key) || typeof value !== (key === 'popupSeconds' ? 'number' : 'boolean')) return
+  SETTERS[key](value)
+  if (key !== 'startup') saveConfig() // Windows keeps that one
+  changed()
+}
+/** The tray menu and the settings page show the same values. */
+function changed() {
+  if (!tray) return
+  trayMenu(trayData)
+  win.webContents.send('settings', settings())
+}
+ipcMain.handle('settings', settings)
+ipcMain.handle('set', (_event, key, value) => set(key, value))
+ipcMain.handle('update', () => (update.ready ? installUpdate() : checkForUpdate()))
+
 // ---- tray ----
 const show = () => { win.show(); win.focus() }
 
@@ -135,13 +176,13 @@ function trayMenu(data = {}) {
     })),
     ...(items.length ? [{ type: 'separator' }] : [{ label: 'Pin a tile to see it here', enabled: false }, { type: 'separator' }]),
     {
-      label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin,
-      click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, args: ['--hidden'] }),
+      label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(), click: (m) => set('startup', m.checked),
     },
     ...(config.popups?.length ? [
-      { label: 'Camera pop-ups', type: 'checkbox', checked: !config.popupsOff, click: (m) => { config.popupsOff = !m.checked; saveConfig(); trayMenu(trayData) } },
+      { label: 'Camera pop-ups', type: 'checkbox', checked: !config.popupsOff, click: (m) => set('popupsOn', m.checked) },
       { label: 'Test the pop-up', click: () => win.webContents.send('testPopup') },
     ] : []),
+    { label: 'Settings', click: () => { show(); win.webContents.send('openSettings') } },
     { label: `Version ${app.getVersion()} · ${update.status}`, enabled: app.isPackaged && !update.busy && !update.ready, click: () => checkForUpdate() },
     { label: 'Quit', click: () => app.quit() },
   ]))
@@ -152,7 +193,7 @@ ipcMain.on('tray', (_event, data) => trayMenu(data))
 const update = { status: 'Check for updates', busy: false, ready: null }
 const { autoUpdater } = updater
 autoUpdater.logger = null
-const setUpdate = (change) => { Object.assign(update, change); if (tray) trayMenu(trayData) }
+const setUpdate = (change) => { Object.assign(update, change); changed() }
 const installUpdate = () => autoUpdater.quitAndInstall(true, true) // silent, then start again
 autoUpdater.on('error', () => setUpdate({ busy: false, status: 'Update check failed, try again' }))
 autoUpdater.on('update-not-available', () => setUpdate({ busy: false, status: 'Up to date' }))
@@ -182,8 +223,8 @@ function closeLater(ms) {
 ipcMain.on('popup', (_event, p) => {
   const test = p.title.startsWith('Test: ')
   if (config.popupsOff && !test) return
-  if (p.sound) shell.beep()
-  if (popup?.camera === p.camera) return closeLater(45000) // already showing it
+  if (p.sound && !config.popupMuted) shell.beep()
+  if (popup?.camera === p.camera) return closeLater(popupSeconds() * 1000) // already showing it
   popup?.close()
   const area = screen.getPrimaryDisplay().workArea, width = 440, height = 300
   const w = popup = new BrowserWindow({
@@ -198,7 +239,7 @@ ipcMain.on('popup', (_event, p) => {
   w.once('ready-to-show', () => w.showInactive())
   w.on('closed', () => { if (popup === w) { popup = null; clearTimeout(popupTimer) } })
   w.loadFile(path.join(here, 'ui/popup.html'), { hash: encodeURIComponent(JSON.stringify(p)) })
-  closeLater(45000)
+  closeLater(popupSeconds() * 1000)
 })
 ipcMain.on('openCamera', () => {
   if (!popup) return
@@ -228,8 +269,7 @@ app.whenReady().then(() => {
   tray.on('click', () => (win.isVisible() && win.isFocused() ? win.hide() : show()))
   trayMenu()
   win.loadFile(path.join(here, 'ui/index.html'))
-  if (!config.updatesOff) {
-    checkForUpdate()
-    setInterval(checkForUpdate, 6 * 60 * 60 * 1000)
-  }
+  const automatic = () => { if (!config.updatesOff) checkForUpdate() }
+  automatic()
+  setInterval(automatic, 6 * 60 * 60 * 1000)
 })

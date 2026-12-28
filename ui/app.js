@@ -1,27 +1,14 @@
+import { el, icon } from './dom.js'
 import { Home } from './ha.js'
-import { ICONS } from './icons.js'
 import { liveView } from './live.js'
 import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize, wentOff } from './model.js'
+import { popupChoices, settingsPage } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props)
-  node.append(...children)
-  return node
-}
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  const p = document.createElementNS(svg.namespaceURI, 'path')
-  p.setAttribute('d', ICONS[name])
-  svg.append(p)
-  return svg
-}
 
 const states = new Map()
 let rooms = [], favorites = [], popups = [], // popups: [{ when, camera, title }]
-   view = 'home', tiles = [], detailId = null, custom = false
+   view = 'home', tiles = [], detailId = null, custom = false, loaded = false
 
 const names = new Map(), as = new Map() // from a custom layout: { id, name?, as? }
 const look = (id) => {
@@ -32,7 +19,7 @@ const nameOf = (id) => names.get(id) ?? states.get(id)?.attributes.friendly_name
 const allIds = () => [...new Set(rooms.flatMap((r) => r.items.map((i) => i.id)))]
 
 const home = new Home({
-  status(up) { $('offline').hidden = up; document.body.classList.toggle('stale', !up); if (!up) window.api.tray({ summary: 'Reconnecting…' }) },
+  status(up) { $('offline').hidden = up; document.body.classList.toggle('stale', !up); connected = up; page?.update(); if (!up) window.api.tray({ summary: 'Reconnecting…' }) },
   signedOut(url, locked) {
     $('signin-error').textContent = locked ? 'Windows cannot unlock your saved login right now. Restart Windows and try again, or sign in here for now.' : ''
     if (url) $('address').value = url
@@ -49,17 +36,63 @@ const home = new Home({
       for (const s of all) states.set(s.entity_id, s)
       rooms = roomsFromAreas({ areas, devices, entities, states })
     }
-    let first = true
-    await home.send({ type: 'subscribe_entities', entity_ids: [...new Set([...allIds(), ...popups.flatMap((p) => [p.when, p.camera])])] }, (event) => {
-      const before = popups.map((p) => states.get(p.when))
-      if (first) { first = false; states.clear(); applyEvent(states, event); render() } else {
-        refresh(applyEvent(states, event))
-        popups.forEach((p, i) => { if (wentOff(p.when, before[i], states.get(p.when))) popUp(p) })
-      }
-      updateSummary()
-    })
+    await watch()
+    if (view === 'settings' && !choices) openSettings()
   },
 })
+
+// Follows every entity on a tile or in a pop-up. Called again when the pop-ups change.
+let watching
+function watch() {
+  watching?.stop()
+  let first = true
+  watching = home.subscribe({ type: 'subscribe_entities', entity_ids: [...new Set([...allIds(), ...popups.flatMap((p) => [p.when, p.camera])])] }, (event) => {
+    const before = popups.map((p) => states.get(p.when))
+    if (first) {
+      first = false
+      loaded = true
+      states.clear()
+      applyEvent(states, event)
+      view === 'settings' ? drawNav() : render() // the settings page may have someone typing in it
+    } else {
+      refresh(applyEvent(states, event))
+      popups.forEach((p, i) => { if (wentOff(p.when, before[i], states.get(p.when))) popUp(p) })
+    }
+    updateSummary()
+  })
+  return watching.done
+}
+
+// ---- settings ----
+let page = null, choices = null, connected = false
+async function openSettings() {
+  view = 'settings'
+  if ($('detail').open) $('detail').close()
+  const [settings, all] = await Promise.all([window.api.settings(), home.send({ type: 'get_states' }).catch(() => null)])
+  if (view !== 'settings') return // went elsewhere meanwhile
+  choices = all && popupChoices(all)
+  const app = {
+    settings, popups, choices,
+    get connected() { return connected },
+    set: (key, value) => window.api.set(key, value),
+    async savePopups(list) {
+      popups = list
+      await window.api.savePopups(list)
+      await watch().catch(() => {}) // offline: the next connection follows the new ones
+    },
+    test: (p) => popUp(p, true),
+    checkForUpdate: () => window.api.update(),
+    signOut: () => { home.stop(); return window.api.signOut() },
+  }
+  page = settingsPage(app)
+  page.app = app
+  tiles = []
+  drawNav()
+  $('main').replaceChildren(page.page)
+  $('main').scrollTop = 0
+}
+window.api.onSettings((s) => { if (page) { page.app.settings = s; page.update() } })
+window.api.onOpenSettings(openSettings)
 
 function toast(message) {
   $('toast').textContent = message
@@ -150,21 +183,32 @@ const grid = (ids) => {
 const section = (title, ids) => el('section', {}, el('h2', { textContent: title }), grid(ids))
 const inCategory = (c) => allIds().filter((id) => c.kinds.includes(look(id).kind))
 
-function render() {
-  tiles = []
+function drawNav() {
   const go = (key) => () => { view = key; render(); $('main').scrollTop = 0 }
   const link = (key, name, iconName) => {
     const b = el('button', { onclick: go(key) }, ...(iconName ? [icon(iconName)] : []), name)
     if (view === key) b.setAttribute('aria-current', 'page')
     return b
   }
+  const settings = link('settings', 'Settings', 'settings')
+  settings.onclick = openSettings
+  settings.classList.add('last')
   $('nav').replaceChildren(
     link('home', 'Home', 'home'),
-    ...CATEGORIES.filter((c) => inCategory(c).length).map((c) => link(c.key, c.name, c.icon)),
-    el('h2', { textContent: 'Rooms' }),
-    ...rooms.map((r) => link('room:' + r.name, r.name)),
-    el('button', { className: 'signout', textContent: 'Sign out', onclick: async () => { home.stop(); await window.api.signOut(); location.reload() } }),
+    ...(loaded ? [
+      ...CATEGORIES.filter((c) => inCategory(c).length).map((c) => link(c.key, c.name, c.icon)),
+      el('h2', { textContent: 'Rooms' }),
+      ...rooms.map((r) => link('room:' + r.name, r.name)),
+    ] : []),
+    settings,
   )
+}
+
+function render() {
+  drawNav()
+  tiles = []
+  page = null
+  if (!loaded) return $('main').replaceChildren()
   const room = rooms.find((r) => view === 'room:' + r.name)
   const category = CATEGORIES.find((c) => c.key === view)
   const parts = []
@@ -316,4 +360,5 @@ if (config.rooms?.length) {
     if (i.as) as.set(i.id, i.as)
   }
 }
+drawNav() // Settings can be reached even when Home Assistant cannot
 home.connect()
