@@ -166,6 +166,10 @@ export function roomsFromAreas({ areas, devices, entities, states }) {
   return [...byArea.values()].filter((r) => r.items.length).sort((x, y) => x.name.localeCompare(y.name))
 }
 
+/** The rooms and tiles to show: without hidden ones and without empty rooms. */
+export const visibleRooms = (layout) => layout.filter((r) => !r.hidden)
+  .map((r) => ({ ...r, items: r.items.filter((i) => !i.hidden) })).filter((r) => r.items.length)
+
 export const CATEGORIES = [
   { key: 'climate', name: 'Climate', icon: 'thermostat', kinds: ['climate'] },
   { key: 'lights', name: 'Lights', icon: 'light', kinds: ['light'] },

@@ -90,6 +90,21 @@ fieldset .row > select, fieldset .row > input { width: 62%; }
 .card button { padding: 7px 14px; border-radius: 16px; background: rgb(255 255 255 / .16); }
 .card button:not(:disabled):hover { background: rgb(255 255 255 / .28); } .card button:disabled { opacity: .5; }
 
+main header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; } main header h1 { margin: 0; }
+main header button { padding: 7px 16px; border-radius: 16px; background: rgb(10 18 34 / .42); } main header button:hover { background: rgb(10 18 34 / .6); }
+.rooms { max-width: 760px; }
+details + details { border-top: 1px solid rgb(255 255 255 / .16); }
+details[open] { padding-bottom: 10px; }
+summary, .item { display: flex; align-items: center; gap: 8px; min-height: 50px; }
+summary { cursor: pointer; list-style: none; } summary::before { content: '›'; font-size: 20px; width: 12px; } details[open] > summary::before { rotate: 90deg; }
+summary > span { flex: 1; } summary small { margin-left: 8px; opacity: .8; }
+.item > input { flex: 1 1 140px; } .item > select { flex: 0 1 170px; } .buttons > input { flex: 1; }
+.card .item input::placeholder { color: rgb(255 255 255 / .9); } .buttons > input::placeholder { color: rgb(255 255 255 / .7); }
+.card .round { width: 32px; height: 32px; padding: 0; font-size: 16px; }
+.show { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.off > span, .off > input, .off > select { opacity: .5; }
+.card button.sure { background: #c92a2a; }
+
 #offline, #toast { position: fixed; bottom: 18px; left: calc(50% + 105px); transform: translateX(-50%); margin: 0; padding: 10px 18px; border-radius: 20px; background: #101a2c; box-shadow: 0 6px 24px rgb(0 0 0 / .4); z-index: 2; }
 #toast { background: #a61e1e; bottom: 64px; }
 .signed-out nav, .signed-out main, .signed-out #offline { display: none; }

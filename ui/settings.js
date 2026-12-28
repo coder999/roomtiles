@@ -15,7 +15,7 @@ export function popupChoices(all) {
   }
 }
 
-/** app: { settings, popups, choices (null while not connected), connected, set(key, value), savePopups(list), test(popup), signOut(), checkForUpdate() } */
+/** app: { settings, popups, choices (null while not connected), connected, set(key, value), savePopups(list), test(popup), editRooms(), signOut(), checkForUpdate() } */
 export function settingsPage(app) {
   const page = el('div', { className: 'settings' }, el('h1', { textContent: 'Settings' }))
   const group = (title, ...rows) => { const s = el('section', {}, el('h2', { textContent: title }), el('div', { className: 'card' }, ...rows)); page.append(s); return s }
@@ -49,6 +49,7 @@ export function settingsPage(app) {
         el('button', { textContent: 'Remove', onclick: () => { drafts.splice(i, 1); save(); draw() } })))))
   }
   if (app.choices) draw()
+  group('Rooms', el('div', { className: 'row' }, el('span', {}, 'Rooms and tiles', el('small', { textContent: 'Rename, reorder, hide, move or add them.' })), el('button', { textContent: 'Edit', onclick: () => app.editRooms() })))
   const seconds = el('select', { onchange: () => app.set('popupSeconds', Number(seconds.value)) })
   group('Camera pop-ups',
     check('popupsOn', 'Show camera pop-ups'),

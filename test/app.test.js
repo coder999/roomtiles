@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 let electron
 try { electron = require('playwright-core')._electron } catch { /* skipped below */ }
 
-test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwright-core is not installed', timeout: 60000 }, async (t) => {
+test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwright-core is not installed', timeout: 90000 }, async (t) => {
   const ha = await fakeHA()
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'roomtiles-'))
   fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ popups: [{ when: 'event.bell', camera: 'camera.yard', title: 'Someone is at the door' }] }))
@@ -115,6 +115,50 @@ test('sign in, control, confirm, pin, reconnect', { skip: !electron && 'playwrig
   await page.locator('small', { hasText: /^Connected$/ }).waitFor()
   await added.locator('text=Remove').click()
   await until(() => config().popups.length === 1, 'a removed pop-up is gone')
+
+  // Rooms: the first change turns the areas into a layout of its own.
+  await page.locator('.row', { hasText: 'Rooms and tiles' }).locator('button').click()
+  const roomBox = (name) => page.locator('details').filter({ has: page.locator('summary b', { hasText: new RegExp(`^${name}$`) }) })
+  const layout = () => config().rooms?.map((r) => `${r.name}${r.hidden ? ' (hidden)' : ''}: ${r.items.map((i) => (i.name ?? i.id) + (i.hidden ? ' (hidden)' : '')).join(', ')}`)
+  const becomes = async (want) => { for (let i = 0; i < 60 && JSON.stringify(layout()) !== JSON.stringify(want); i++) await new Promise((r) => setTimeout(r, 50)); assert.deepEqual(layout(), want) }
+  assert.equal(layout(), undefined)
+  await page.getByLabel('Move Porch up').click()
+  await becomes(['Porch: lock.front, camera.yard', 'Living Room: light.lamp, climate.main, binary_sensor.leak'])
+  await roomBox('Living Room').locator('summary b').click()
+  await page.getByLabel('Name of Lamp').fill('Big Lamp')
+  await page.getByLabel('Name of Lamp').press('Tab')
+  await page.getByLabel('Show Sink').uncheck()
+  await page.getByLabel('Room of Thermostat').selectOption({ label: 'Porch' })
+  await page.getByLabel('Add a tile to Living Room').fill('Spare Plug · switch.spare')
+  await page.getByLabel('Add a tile to Living Room').press('Enter')
+  await becomes(['Porch: lock.front, camera.yard, climate.main', 'Living Room: Big Lamp, binary_sensor.leak (hidden), switch.spare'])
+  await page.click('text=Add a room')
+  await page.keyboard.type('Porch')
+  await page.getByLabel('Move Living Room up').click() // the click that ends the typing still counts
+  await page.getByLabel('Move Living Room down').click()
+  await becomes(['Porch: lock.front, camera.yard, climate.main', 'Living Room: Big Lamp, binary_sensor.leak (hidden), switch.spare', 'Porch 2: '])
+  await roomBox('Porch 2').locator('text=Delete this room').click()
+  await page.click('text=Done')
+  await page.locator('section', { hasText: 'Living Room' }).locator('.tile', { hasText: 'Spare Plug' }).waitFor()
+  await page.locator('.tile', { hasText: 'Big Lamp' }).first().waitFor()
+  assert.equal(await page.locator('.tile', { hasText: 'Sink' }).count(), 0, 'a hidden tile is not shown')
+  await page.locator('.tile', { hasText: 'Spare Plug' }).locator('.toggle').click()
+  await page.locator('.tile.on', { hasText: 'Spare Plug' }).waitFor()
+
+  // Going back to the areas takes two clicks and can be undone.
+  const editor = async () => { await page.click('nav .last'); await page.locator('.row', { hasText: 'Rooms and tiles' }).locator('button').click() }
+  const mine = layout()
+  await editor()
+  await page.click('text=Use my Home Assistant areas instead')
+  assert.deepEqual(layout(), mine)
+  await page.click('text=Click again')
+  await page.locator('.tile', { hasText: 'Sink' }).first().waitFor()
+  assert.equal(layout(), undefined)
+  await editor()
+  await page.click('text=Bring back my earlier layout')
+  await page.locator('.tile', { hasText: 'Spare Plug' }).first().waitFor()
+  assert.deepEqual(layout(), mine)
+  await page.click('nav .last')
   await page.click('text=Sign out')
   await page.locator('#signin').waitFor()
   assert.equal(config().auth, undefined)

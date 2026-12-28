@@ -1,13 +1,14 @@
 import { el, icon } from './dom.js'
 import { Home } from './ha.js'
 import { liveView } from './live.js'
-import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize, wentOff } from './model.js'
+import { applyEvent, CATEGORIES, controls, describe, domain, roomsFromAreas, summarize, visibleRooms, wentOff } from './model.js'
+import { roomsPage } from './rooms.js'
 import { popupChoices, settingsPage } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
 
 const states = new Map()
-let rooms = [], favorites = [], popups = [], // popups: [{ when, camera, title }]
+let layout = [], rooms = [], favorites = [], popups = [], // popups: [{ when, camera, title }]
    view = 'home', tiles = [], detailId = null, custom = false, loaded = false
 
 const names = new Map(), as = new Map() // from a custom layout: { id, name?, as? }
@@ -16,6 +17,17 @@ const look = (id) => {
   return describe(id, s && as.has(id) ? { ...s, attributes: { ...s.attributes, device_class: as.get(id) } } : s)
 }
 const nameOf = (id) => names.get(id) ?? states.get(id)?.attributes.friendly_name ?? id
+/** layout: every room and tile, with the hidden ones. rooms: what is shown. */
+function setLayout(list) {
+  layout = list
+  rooms = visibleRooms(list)
+  names.clear()
+  as.clear()
+  for (const r of list) for (const i of r.items) {
+    if (i.name) names.set(i.id, i.name)
+    if (i.as) as.set(i.id, i.as)
+  }
+}
 const allIds = () => [...new Set(rooms.flatMap((r) => r.items.map((i) => i.id)))]
 
 const home = new Home({
@@ -34,10 +46,11 @@ const home = new Home({
       const [areas, devices, entities, all] = await Promise.all([list('area'), list('device'), list('entity'), home.send({ type: 'get_states' })])
       states.clear()
       for (const s of all) states.set(s.entity_id, s)
-      rooms = roomsFromAreas({ areas, devices, entities, states })
+      setLayout(roomsFromAreas({ areas, devices, entities, states }))
     }
     await watch()
     if (view === 'settings' && !choices) openSettings()
+    if (view === 'rooms' && !choices) openRooms()
   },
 })
 
@@ -46,14 +59,14 @@ let watching
 function watch() {
   watching?.stop()
   let first = true
-  watching = home.subscribe({ type: 'subscribe_entities', entity_ids: [...new Set([...allIds(), ...popups.flatMap((p) => [p.when, p.camera])])] }, (event) => {
+  watching = home.subscribe({ type: 'subscribe_entities', entity_ids: [...new Set([...allIds(), ...favorites, ...popups.flatMap((p) => [p.when, p.camera])])] }, (event) => {
     const before = popups.map((p) => states.get(p.when))
     if (first) {
       first = false
       loaded = true
       states.clear()
       applyEvent(states, event)
-      view === 'settings' ? drawNav() : render() // the settings page may have someone typing in it
+      page ? drawNav() : render() // someone may be typing in a settings page
     } else {
       refresh(applyEvent(states, event))
       popups.forEach((p, i) => { if (wentOff(p.when, before[i], states.get(p.when))) popUp(p) })
@@ -64,7 +77,7 @@ function watch() {
 }
 
 // ---- settings ----
-let page = null, choices = null, connected = false
+let page = null, choices = null, connected = false, canRestore = false
 async function openSettings() {
   view = 'settings'
   if ($('detail').open) $('detail').close()
@@ -80,11 +93,34 @@ async function openSettings() {
       await window.api.savePopups(list)
       await watch().catch(() => {}) // offline: the next connection follows the new ones
     },
+    editRooms: () => openRooms(),
     test: (p) => popUp(p, true),
     checkForUpdate: () => window.api.update(),
     signOut: () => { home.stop(); return window.api.signOut() },
   }
-  page = settingsPage(app)
+  showPage(settingsPage(app), app)
+}
+async function openRooms(open) {
+  view = 'rooms'
+  choices = await home.send({ type: 'get_states' }).catch(() => null)
+  if (view !== 'rooms') return
+  const app = {
+    layout, open, all: choices, custom, canRestore,
+    async save(list) {
+      custom = true
+      setLayout(structuredClone(list))
+      drawNav()
+      await window.api.saveRooms(list)
+      await watch().catch(() => {})
+    },
+    reset: () => window.api.resetRooms(),
+    restore: () => window.api.restoreRooms(),
+    back: () => { view = open && rooms.some((r) => r.name === open) ? 'room:' + open : 'home'; render() },
+  }
+  showPage(roomsPage(app), app)
+}
+function showPage(p, app) {
+  page = p
   page.app = app
   tiles = []
   drawNav()
@@ -187,7 +223,7 @@ function drawNav() {
   const go = (key) => () => { view = key; render(); $('main').scrollTop = 0 }
   const link = (key, name, iconName) => {
     const b = el('button', { onclick: go(key) }, ...(iconName ? [icon(iconName)] : []), name)
-    if (view === key) b.setAttribute('aria-current', 'page')
+    if (view === key || (view === 'rooms' && key === 'settings')) b.setAttribute('aria-current', 'page')
     return b
   }
   const settings = link('settings', 'Settings', 'settings')
@@ -212,7 +248,7 @@ function render() {
   const room = rooms.find((r) => view === 'room:' + r.name)
   const category = CATEGORIES.find((c) => c.key === view)
   const parts = []
-  if (room) parts.push(el('h1', { textContent: room.name }), grid(room.items.map((i) => i.id)))
+  if (room) parts.push(el('header', {}, el('h1', { textContent: room.name }), el('button', { className: 'edit', textContent: 'Edit', onclick: () => openRooms(room.name) })), grid(room.items.map((i) => i.id)))
   else if (category) {
     const ids = new Set(inCategory(category))
     parts.push(el('h1', { textContent: category.name }))
@@ -352,13 +388,10 @@ window.api.onTestPopup(() => popups.length && popUp(popups[0], true))
 const config = await window.api.config()
 favorites = config.favorites
 popups = config.popups
+canRestore = config.canRestore
 if (config.rooms?.length) {
   custom = true
-  rooms = config.rooms
-  for (const r of rooms) for (const i of r.items) {
-    if (i.name) names.set(i.id, i.name)
-    if (i.as) as.set(i.id, i.as)
-  }
+  setLayout(config.rooms)
 }
 drawNav() // Settings can be reached even when Home Assistant cannot
 home.connect()

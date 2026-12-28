@@ -12,7 +12,7 @@ app.setAppUserModelId('io.github.coder999.roomtiles') // Windows shows notificat
 
 let win, tray, quitting = false
 
-// ---- config: { url, auth (encrypted refresh token), rooms?, favorites?, popups?, popupsOff?, popupSeconds?, popupMuted?, updatesOff? } ----
+// ---- config: { url, auth (encrypted refresh token), rooms?, oldRooms?, favorites?, popups?, popupsOff?, popupSeconds?, popupMuted?, updatesOff? } ----
 const file = () => path.join(app.getPath('userData'), 'config.json')
 let config = {}
 let refreshToken = null
@@ -111,14 +111,36 @@ ipcMain.handle('session', async () => {
   }
 })
 
-ipcMain.handle('config', () => ({ rooms: config.rooms, favorites: config.favorites ?? [], popups: config.popups ?? [] }))
+ipcMain.handle('config', () => ({ rooms: config.rooms, canRestore: !!config.oldRooms, favorites: config.favorites ?? [], popups: config.popups ?? [] }))
 ipcMain.handle('saveFavorites', (_event, ids) => {
   config.favorites = ids.filter((id) => typeof id === 'string')
   saveConfig()
 })
 
+const id = (v) => typeof v === 'string' && /^\w+\.\w+$/.test(v)
+const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined) // JSON leaves undefined out
+ipcMain.handle('saveRooms', (_event, list) => {
+  config.rooms = list.filter((r) => text(r?.name, 60)).map((r) => ({
+    name: text(r.name, 60), hidden: r.hidden === true || undefined,
+    items: r.items.filter((i) => id(i?.id)).map((i) => ({ id: i.id, name: text(i.name, 80), as: text(i.as, 40), hidden: i.hidden === true || undefined })),
+  }))
+  saveConfig()
+})
+// Back to Home Assistant's areas. The layout is kept, because it can be an evening's work.
+ipcMain.handle('resetRooms', () => {
+  if (config.rooms) config.oldRooms = config.rooms
+  delete config.rooms
+  saveConfig()
+  win.webContents.reload()
+})
+ipcMain.handle('restoreRooms', () => {
+  if (!config.oldRooms) return
+  config.rooms = config.oldRooms
+  delete config.oldRooms
+  saveConfig()
+  win.webContents.reload()
+})
 ipcMain.handle('savePopups', (_event, list) => {
-  const id = (v) => typeof v === 'string' && /^\w+\.\w+$/.test(v)
   config.popups = list.filter((p) => id(p?.when) && id(p.camera)).map(({ when, camera, title }) => ({ when, camera, title: String(title).slice(0, 80) }))
   saveConfig()
   trayMenu(trayData)

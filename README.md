@@ -4,13 +4,15 @@ A Windows desktop app for [Home Assistant](https://www.home-assistant.io/): your
 
 ![The Home page: status chips, favorites, cameras and rooms](docs/home.png)
 
-- **Rooms:** taken from your Home Assistant areas, or from a layout you write yourself.
+- **Rooms:** taken from your Home Assistant areas, or arranged your own way in the app.
 - **Live tiles:** lights, switches, fans, shades, garage doors, locks, thermostats, valves, sensors, scenes and cameras update as they change. An alarm panel shows its state only.
 - **Confirmation for risky actions:** unlocking a door, moving a garage door and turning on water each need a second click.
 - **Camera pop-up:** when a doorbell rings or a sensor turns on, the camera appears in the corner of the screen without taking the keyboard.
 - **Tray icon:** switch your favorites on and off without opening the window.
 
-![The Settings page: camera pop-ups, startup, updates and connection](docs/settings.png)
+![The Settings page: rooms, camera pop-ups, startup, updates and connection](docs/settings.png)
+
+![Editing rooms and tiles](docs/rooms.png)
 
 <img src="docs/controls.png" width="420" alt="Thermostat controls"> <img src="docs/popup.png" width="400" alt="The camera pop-up">
 
@@ -32,12 +34,13 @@ Roomtiles talks to your Home Assistant, to GitHub for updates, and, for live vid
 - Click the star in a tile's controls to add it to Favorites and the tray menu. Tiles that need a confirmation stay out of the tray menu.
 - Closing the window leaves Roomtiles in the tray. To stop it, right-click the tray icon and choose **Quit**. **Start with Windows** is in the same menu.
 - **Settings**, at the bottom of the sidebar and in the tray menu, holds the camera pop-ups, startup, updates and sign-out. Changes are saved at once.
+- To rename, reorder, hide, move or add rooms and tiles, open **Settings** and choose **Edit** beside **Rooms and tiles**, or choose **Edit** on a room's page. From your first change, Roomtiles keeps its own layout, so you add new devices to it yourself. You can go back to your Home Assistant areas there too.
 - To add a camera pop-up, open **Settings**, choose **Add a pop-up**, then pick a doorbell, button or sensor and a camera. **Test** shows it right away.
 - Live video uses WebRTC when Home Assistant offers it for the camera. Otherwise you see Home Assistant's picture stream, which is much slower.
 
 ## Customize
 
-To write your own room layout, edit `%APPDATA%\Roomtiles\config.json`. Quit Roomtiles before you edit the file, and add the parts you want beside what is already there:
+The app's own layout is in `%APPDATA%\Roomtiles\config.json`. You need the file only for `as`, which the editor keeps but cannot set. Quit Roomtiles before you edit the file, and add the parts you want beside what is already there:
 
 ```json
 {
@@ -53,7 +56,7 @@ To write your own room layout, edit `%APPDATA%\Roomtiles\config.json`. Quit Room
 }
 ```
 
-- `rooms` replaces the rooms from your areas. Rooms and tiles appear in the order you write them. `name` is optional.
+- `rooms` replaces the rooms from your areas. Rooms and tiles appear in the order you write them. `name` is optional. `"hidden": true` hides a room or a tile.
 - `as` treats a binary sensor as another device class, such as `door` or `moisture`. `outage` shows "No power" when the sensor is on.
 
 ## Build
